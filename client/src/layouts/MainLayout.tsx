@@ -45,6 +45,10 @@ export default function MainLayout() {
     menuItems.push({ key: '/my/events', icon: <AppstoreOutlined />, label: <Link to="/my/events">我发布的</Link> });
   }
 
+  if (isLoggedIn() && user?.role === 'user') {
+    menuItems.push({ key: '/events/new', icon: <PlusCircleOutlined />, label: <Link to="/events/new">发布活动</Link> });
+  }
+
   if (isLoggedIn()) {
     menuItems.push({ key: '/my/registrations', icon: <FileDoneOutlined />, label: <Link to="/my/registrations">我的报名</Link> });
   }

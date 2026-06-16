@@ -16,6 +16,7 @@ import AdminDashboardPage from './pages/admin/AdminDashboardPage';
 import AdminUsersPage from './pages/admin/AdminUsersPage';
 import AdminEventsPage from './pages/admin/AdminEventsPage';
 import AdminConfigPage from './pages/admin/AdminConfigPage';
+import CheckinPage from './pages/CheckinPage';
 import ProtectedRoute from './components/ProtectedRoute';
 
 export default function App() {
@@ -23,6 +24,7 @@ export default function App() {
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
+      <Route path="/checkin/:id" element={<CheckinPage />} />
       <Route element={<MainLayout />}>
         <Route index element={<HomePage />} />
         <Route path="events" element={<EventListPage />} />

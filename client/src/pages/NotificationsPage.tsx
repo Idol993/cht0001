@@ -91,7 +91,11 @@ export default function NotificationsPage() {
                   <div style={{ color: '#555', marginTop: 4, lineHeight: 1.6 }}>
                     {item.content}
                     {item.related_id && (
-                      <Link to={`/events/${item.related_id}`} style={{ color: '#722ed1', marginLeft: 8 }}>
+                      <Link
+                        to={`/events/${item.related_id}`}
+                        onClick={(e) => e.stopPropagation()}
+                        style={{ color: '#722ed1', marginLeft: 8 }}
+                      >
                         查看详情 →
                       </Link>
                     )}

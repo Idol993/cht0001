@@ -7,7 +7,7 @@ import {
 } from 'antd';
 import {
   CalendarOutlined, EnvironmentOutlined, TeamOutlined, UserOutlined,
-  EditOutlined, SettingOutlined, ClockCircleOutlined, MapOutlined,
+  EditOutlined, SettingOutlined, ClockCircleOutlined, AimOutlined,
   SendOutlined, StarFilled, CheckCircleFilled, ExclamationCircleFilled
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
@@ -77,7 +77,7 @@ export default function EventDetailPage() {
         const earnedNames = newBadges.map((id: string) => BADGE_DEFINITIONS.find((b) => b.id === id)?.name).filter(Boolean);
         Modal.success({
           title: '🎊 恭喜获得新徽章！',
-          content: <div>您已获得：{earnedNames.map((n, i) => <Badge key={i} status="success" text={n} style={{ marginRight: 8 }} />)}</div>,
+          content: <div>您已获得：{earnedNames.map((n: any, i: any) => <Badge key={i} status="success" text={n} style={{ marginRight: 8 }} />)}</div>,
         });
       }
       setFeedbackOpen(false);
@@ -185,7 +185,7 @@ export default function EventDetailPage() {
                 </Col>
                 <Col xs={24} sm={12}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#555' }}>
-                    <MapOutlined style={{ color: '#722ed1' }} />
+                    <AimOutlined style={{ color: '#722ed1' }} />
                     <span>{event.location}</span>
                   </div>
                 </Col>

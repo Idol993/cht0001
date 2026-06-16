@@ -8,7 +8,7 @@ import {
 import {
   TeamOutlined, QrcodeOutlined, CheckCircleOutlined, CloseCircleOutlined,
   BarChartOutlined, ExportOutlined, EyeOutlined, CrownOutlined,
-  CheckOutlined, StopOutlined, DownloadOutlined
+  CheckOutlined, StopOutlined, DownloadOutlined, UserOutlined
 } from '@ant-design/icons';
 import ReactECharts from 'echarts-for-react';
 import dayjs from 'dayjs';
@@ -113,7 +113,7 @@ export default function EventManagePage() {
       }));
       const csv = [
         Object.keys(rows[0]).join(','),
-        ...rows.map((row) =>
+        ...rows.map((row: any) =>
           Object.values(row).map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',')
         ),
       ].join('\n');
@@ -323,14 +323,14 @@ export default function EventManagePage() {
                   <Row gutter={[24, 24]} style={{ marginTop: 16 }}>
                     <Col xs={24} md={12}>
                       <Card title="报名状态分布">
-                        {statusChart.series[0].data.length ? (
+                        {statusChart && statusChart.series[0].data.length ? (
                           <ReactECharts option={statusChart} style={{ height: 280 }} />
                         ) : <Empty description="暂无数据" style={{ padding: 40 }} />}
                       </Card>
                     </Col>
                     <Col xs={24} md={12}>
                       <Card title="到场情况">
-                        {attendanceChart.series[0].data.length ? (
+                        {attendanceChart && attendanceChart.series[0].data.length ? (
                           <ReactECharts option={attendanceChart} style={{ height: 280 }} />
                         ) : <Empty description="活动结束后统计" style={{ padding: 40 }} />}
                       </Card>

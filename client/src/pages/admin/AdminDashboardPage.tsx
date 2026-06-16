@@ -3,13 +3,13 @@ import {
   Card, Row, Col, Statistic, Empty, Space, Tag, Button, Progress
 } from 'antd';
 import {
-  UsersOutlined, CalendarOutlined, TeamOutlined, LineChartOutlined,
+  UserOutlined, CalendarOutlined, TeamOutlined, LineChartOutlined,
   BarChartOutlined, PieChartOutlined, CrownOutlined
 } from '@ant-design/icons';
 import { Link } from 'react-router-dom';
 import ReactECharts from 'echarts-for-react';
-import { get } from '../utils/request';
-import { EVENT_TYPES } from '../types';
+import { get } from '../../utils/request';
+import { EVENT_TYPES } from '../../types';
 
 export default function AdminDashboardPage() {
   const { data, isLoading } = useQuery({
@@ -23,14 +23,14 @@ export default function AdminDashboardPage() {
     tooltip: {},
     xAxis: {
       type: 'category',
-      data: (stats?.events_by_type || []).map((d: any) => EVENT_TYPES.find(t => t.value === d.type)?.label || d.type),
+      data: (stats?.events_by_type || []).map((d: any) => EVENT_TYPES.find((t: any) => t.value === d.type)?.label || d.type),
     },
     yAxis: { type: 'value' },
     series: [{
       type: 'bar',
       data: (stats?.events_by_type || []).map((d: any) => ({
         value: d.count,
-        itemStyle: { color: EVENT_TYPES.find(t => t.value === d.type)?.color || '#999' }
+        itemStyle: { color: EVENT_TYPES.find((t: any) => t.value === d.type)?.color || '#999' }
       })),
       barWidth: 40,
       label: { show: true, position: 'top' }
@@ -84,8 +84,8 @@ export default function AdminDashboardPage() {
           <Card style={{ borderRadius: 12, background: 'linear-gradient(135deg,#722ed110,#722ed105)' }}>
             <Statistic
               title="平台用户数"
-              value={stats?.total_users || 0}
-              prefix={<UsersOutlined />}
+              value={stats?.total_users ?? 0}
+              prefix={<UserOutlined />}
               valueStyle={{ color: '#722ed1' }}
             />
           </Card>
@@ -94,7 +94,7 @@ export default function AdminDashboardPage() {
           <Card style={{ borderRadius: 12, background: 'linear-gradient(135deg,#1890ff10,#1890ff05)' }}>
             <Statistic
               title="活动总数"
-              value={stats?.total_events || 0}
+              value={stats?.total_events ?? 0}
               prefix={<CalendarOutlined />}
               valueStyle={{ color: '#1890ff' }}
             />
@@ -104,7 +104,7 @@ export default function AdminDashboardPage() {
           <Card style={{ borderRadius: 12, background: 'linear-gradient(135deg,#52c41a10,#52c41a05)' }}>
             <Statistic
               title="报名总次数"
-              value={stats?.total_registrations || 0}
+              value={stats?.total_registrations ?? 0}
               prefix={<TeamOutlined />}
               valueStyle={{ color: '#52c41a' }}
             />

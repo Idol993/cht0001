@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Card, Form, InputNumber, Checkbox, Button, App, Space, Row, Col, Statistic, Tag, Tooltip
@@ -18,15 +18,18 @@ export default function AdminConfigPage() {
   const { data, isLoading } = useQuery({
     queryKey: ['system-config'],
     queryFn: () => get<any>('/admin/config'),
-    onSuccess: (r) => {
-      form.setFieldsValue({
-        max_daily_registrations: r.data?.max_daily_registrations,
-        max_event_capacity: r.data?.max_event_capacity,
-        late_threshold_minutes: r.data?.late_threshold_minutes,
-        enabled_badges: r.data?.enabled_badges,
-      });
-    },
   });
+
+  useEffect(() => {
+    if (data?.data) {
+      form.setFieldsValue({
+        max_daily_registrations: data.data.max_daily_registrations,
+        max_event_capacity: data.data.max_event_capacity,
+        late_threshold_minutes: data.data.late_threshold_minutes,
+        enabled_badges: data.data.enabled_badges,
+      });
+    }
+  }, [data, form]);
 
   const saveMut = useMutation({
     mutationFn: (v: any) => put('/admin/config', v),

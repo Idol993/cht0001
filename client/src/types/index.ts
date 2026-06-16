@@ -37,6 +37,7 @@ export interface Event {
   approved_count: number;
   late_threshold: number;
   reminder_sent: boolean;
+  qr_code_secret?: string;
   created_at: string;
 }
 
@@ -60,6 +61,8 @@ export interface Registration {
   event_status?: EventStatus;
   event_type?: string;
   organizer_name?: string;
+  start_time?: string;
+  city?: string;
 }
 
 export interface Notification {
@@ -107,7 +110,7 @@ export const BADGE_DEFINITIONS: Badge[] = [
   { id: 'legend', name: '传奇达人', icon: '💎', requirement: 100, description: '累计参加100场活动' },
 ];
 
-export const STATUS_TEXT: Record<EventStatus, string> = {
+export const STATUS_TEXT: Record<string, string> = {
   draft: '草稿',
   open: '报名中',
   closed: '已满员',
@@ -116,7 +119,7 @@ export const STATUS_TEXT: Record<EventStatus, string> = {
   taken_down: '已下架',
 };
 
-export const STATUS_COLOR: Record<EventStatus, string> = {
+export const STATUS_COLOR: Record<string, string> = {
   draft: 'default',
   open: 'success',
   closed: 'warning',
@@ -125,28 +128,28 @@ export const STATUS_COLOR: Record<EventStatus, string> = {
   taken_down: 'error',
 };
 
-export const REG_STATUS_TEXT: Record<RegistrationStatus, string> = {
+export const REG_STATUS_TEXT: Record<string, string> = {
   pending: '待审核',
   approved: '已通过',
   rejected: '已拒绝',
   cancelled: '已取消',
 };
 
-export const REG_STATUS_COLOR: Record<RegistrationStatus, string> = {
+export const REG_STATUS_COLOR: Record<string, string> = {
   pending: 'warning',
   approved: 'success',
   rejected: 'error',
   cancelled: 'default',
 };
 
-export const CHECKIN_TEXT: Record<CheckInStatus, string> = {
+export const CHECKIN_TEXT: Record<string, string> = {
   not_started: '未签到',
   checked_in: '准时到场',
   late: '迟到',
   absent: '缺席',
 };
 
-export const CHECKIN_COLOR: Record<CheckInStatus, string> = {
+export const CHECKIN_COLOR: Record<string, string> = {
   not_started: 'default',
   checked_in: 'success',
   late: 'warning',

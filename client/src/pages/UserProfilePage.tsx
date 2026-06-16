@@ -33,7 +33,7 @@ export default function UserProfilePage() {
               </Tag>
               <Tag>注册于 {profile.created_at?.slice(0, 10)}</Tag>
             </div>
-            {profile.bio && <div style={{ marginTop: 8, color: '#555' }}>{profile.bio}</div>
+            {profile.bio && <div style={{ marginTop: 8, color: '#555' }}>{profile.bio}</div>}
           </div>
         </div>
       </Card>

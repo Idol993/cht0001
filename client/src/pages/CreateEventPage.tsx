@@ -8,6 +8,7 @@ import {
 import { SaveOutlined, ArrowLeftOutlined, InfoCircleOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { get, post, put } from '../utils/request';
+import { useAuthStore } from '../store/auth';
 import { EVENT_TYPES, CITIES, Event } from '../types';
 
 const { RangePicker } = DatePicker;
@@ -18,7 +19,8 @@ export default function CreateEventPage() {
   const navigate = useNavigate();
   const { message } = App.useApp();
   const qc = useQueryClient();
-  const [form] = AntForm.useForm();
+  const [form] = Form.useForm();
+  const { user, setUser } = useAuthStore();
   const isEdit = !!id;
 
   const { data, isLoading } = useQuery({
@@ -60,10 +62,20 @@ export default function CreateEventPage() {
       };
       return isEdit ? put<any>(`/events/${id}`, payload) : post<any>('/events', payload);
     },
-    onSuccess: (r) => {
+    onSuccess: async (r) => {
       message.success(r.message);
       qc.invalidateQueries({ queryKey: ['events'] });
       qc.invalidateQueries({ queryKey: ['my-organized-events'] });
+
+      if (!isEdit && user && user.role === 'user') {
+        try {
+          const meRes = await get<any>('/auth/me');
+          if (meRes.data && meRes.data.role === 'organizer') {
+            setUser(meRes.data);
+          }
+        } catch {}
+      }
+
       const eventId = isEdit ? id : r.data?.id;
       navigate(`/events/${eventId}`);
     },
@@ -89,24 +101,24 @@ export default function CreateEventPage() {
         </h1>
       </div>
 
-      <Row gutter={[24, 24]}>
-        <Col xs={24} lg={16}>
-          <AntCard style={{ borderRadius: 12 }}>
-            <AntForm
-              form={form}
-              layout="vertical"
-              onFinish={(v) => submitMutation.mutate(v)}
-              initialValues={{
-                type: 'tech',
-                city: '北京',
-                capacity: 30,
-                registration_mode: 'free',
-                late_threshold: 30,
-              }}
-              size="large"
-              disabled={isLoading && isEdit}
-            >
-              <AntForm.Item
+      <Form
+        form={form}
+        layout="vertical"
+        onFinish={(v) => submitMutation.mutate(v)}
+        initialValues={{
+          type: 'tech',
+          city: '北京',
+          capacity: 30,
+          registration_mode: 'free',
+          late_threshold: 30,
+        }}
+        size="large"
+        disabled={isLoading && isEdit}
+      >
+        <Row gutter={[24, 24]}>
+          <Col xs={24} lg={16}>
+            <AntCard style={{ borderRadius: 12 }}>
+              <Form.Item
                 name="title"
                 label="活动标题"
                 rules={[
@@ -115,9 +127,9 @@ export default function CreateEventPage() {
                 ]}
               >
                 <Input placeholder="给活动起个吸引人的标题" maxLength={100} showCount />
-              </AntForm.Item>
+              </Form.Item>
 
-              <AntForm.Item
+              <Form.Item
                 name="type"
                 label="活动类型"
                 rules={[{ required: true, message: '请选择活动类型' }]}
@@ -131,9 +143,9 @@ export default function CreateEventPage() {
                     ))}
                   </Space>
                 </Radio.Group>
-              </AntForm.Item>
+              </Form.Item>
 
-              <AntForm.Item
+              <Form.Item
                 name="description"
                 label="活动详情"
                 rules={[
@@ -147,37 +159,25 @@ export default function CreateEventPage() {
                   showCount
                   maxLength={2000}
                 />
-              </AntForm.Item>
-            </AntForm>
-          </AntCard>
-        </Col>
+              </Form.Item>
 
-        <Col xs={24} lg={8}>
-          <AntCard style={{ borderRadius: 12, marginBottom: 16 }} title="📅 时间地点">
-            <AntForm
-              form={form}
-              layout="vertical"
-              onFinish={(v) => submitMutation.mutate(v)}
-              size="large"
-              disabled={isLoading && isEdit}
-            >
-              <AntForm.Item
+              <Form.Item
                 name="timeRange"
                 label="活动时间"
                 rules={[{ required: true, message: '请选择活动时间' }]}
               >
                 <RangePicker showTime={{ format: 'HH:mm' }} style={{ width: '100%' }} />
-              </AntForm.Item>
+              </Form.Item>
 
-              <AntForm.Item
+              <Form.Item
                 name="city"
                 label="活动城市"
                 rules={[{ required: true, message: '请选择城市' }]}
               >
                 <Select showSearch options={CITIES.map((c) => ({ value: c, label: c }))} />
-              </AntForm.Item>
+              </Form.Item>
 
-              <AntForm.Item
+              <Form.Item
                 name="location"
                 label="详细地址"
                 rules={[
@@ -186,19 +186,13 @@ export default function CreateEventPage() {
                 ]}
               >
                 <Input placeholder="具体场地或地址" />
-              </AntForm.Item>
-            </AntForm>
-          </AntCard>
+              </Form.Item>
+            </AntCard>
+          </Col>
 
-          <AntCard style={{ borderRadius: 12, marginBottom: 16 }} title="👥 报名设置">
-            <AntForm
-              form={form}
-              layout="vertical"
-              onFinish={(v) => submitMutation.mutate(v)}
-              size="large"
-              disabled={isLoading && isEdit}
-            >
-              <AntForm.Item
+          <Col xs={24} lg={8}>
+            <AntCard style={{ borderRadius: 12, marginBottom: 16 }} title="👥 报名设置">
+              <Form.Item
                 name="capacity"
                 label={`人数上限（最大${maxCapacity}）`}
                 rules={[
@@ -207,9 +201,9 @@ export default function CreateEventPage() {
                 ]}
               >
                 <InputNumber style={{ width: '100%' }} min={1} max={maxCapacity} />
-              </AntForm.Item>
+              </Form.Item>
 
-              <AntForm.Item
+              <Form.Item
                 name="registration_mode"
                 label="报名模式"
                 rules={[{ required: true }]}
@@ -228,40 +222,40 @@ export default function CreateEventPage() {
                     </div>
                   </Radio>
                 </Radio.Group>
-              </AntForm.Item>
+              </Form.Item>
 
-              <AntForm.Item
+              <Form.Item
                 name="late_threshold"
                 label="迟到阈值（分钟）"
                 rules={[{ required: true }, { type: 'number', min: 0, max: 180 }]}
                 tooltip="超过活动开始时间后多少分钟算迟到"
               >
                 <InputNumber style={{ width: '100%' }} min={0} max={180} />
-              </AntForm.Item>
-            </AntForm>
-          </AntCard>
+              </Form.Item>
+            </AntCard>
 
-          <Alert
-            type="info"
-            showIcon
-            icon={<InfoCircleOutlined />}
-            message="提交后活动立即上线，您可在管理页面查看报名情况"
-            style={{ marginBottom: 16 }}
-          />
+            <Alert
+              type="info"
+              showIcon
+              icon={<InfoCircleOutlined />}
+              message="提交后活动立即上线，您可在管理页面查看报名情况"
+              style={{ marginBottom: 16 }}
+            />
 
-          <Button
-            type="primary"
-            size="large"
-            block
-            icon={<SaveOutlined />}
-            onClick={() => form.submit()}
-            loading={submitMutation.isPending}
-            style={{ height: 48, fontSize: 16, fontWeight: 600 }}
-          >
-            {isEdit ? '保存修改' : '发布活动'}
-          </Button>
-        </Col>
-      </Row>
+            <Button
+              type="primary"
+              size="large"
+              block
+              icon={<SaveOutlined />}
+              htmlType="submit"
+              loading={submitMutation.isPending}
+              style={{ height: 48, fontSize: 16, fontWeight: 600 }}
+            >
+              {isEdit ? '保存修改' : '发布活动'}
+            </Button>
+          </Col>
+        </Row>
+      </Form>
     </div>
   );
 }

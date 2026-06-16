@@ -11,6 +11,7 @@ export function startScheduler() {
       checkAndCloseRegistrations();
       checkAndMarkEventStarted();
       checkAndMarkEventEnded();
+      markLateAbsentees();
     } catch (e) {
       console.error('[Scheduler Error]', e);
     }
@@ -21,8 +22,8 @@ export function startScheduler() {
 
 function checkAndSendReminders() {
   const now = dayjs();
-  const cutoff24h = now.add(24, 'hour').toISOString();
-  const cutoff23h = now.add(23, 'hour').toISOString();
+  const cutoff24h = now.add(24, 'hour').add(2, 'minute').toISOString();
+  const cutoffPast = now.subtract(2, 'minute').toISOString();
 
   const events = db.prepare(`
     SELECT * FROM events
@@ -30,7 +31,7 @@ function checkAndSendReminders() {
       AND reminder_sent = 0
       AND start_time > ?
       AND start_time <= ?
-  `).all(cutoff24h, cutoff23h) as Event[];
+  `).all(cutoffPast, cutoff24h) as Event[];
 
   for (const event of events) {
     const registrations = db.prepare(`
@@ -100,13 +101,17 @@ export function markLateAbsentees() {
 
   for (const event of events) {
     const startTime = dayjs(event.start_time);
-    const lateCutoff = startTime.add((event.late_threshold || 30) * 2, 'minute');
-    if (now.isAfter(lateCutoff)) {
-      db.prepare(`
+    const threshold = event.late_threshold || 30;
+    const absentCutoff = startTime.add(threshold, 'minute');
+    if (now.isAfter(absentCutoff)) {
+      const result = db.prepare(`
         UPDATE registrations
         SET check_in_status = 'absent'
         WHERE event_id = ? AND status = 'approved' AND check_in_status = 'not_started'
       `).run(event.id);
+      if (result.changes > 0) {
+        console.log(`[Scheduler] Marked ${result.changes} absentees for event ${event.id} (threshold: ${threshold}min)`);
+      }
     }
   }
 }
