@@ -37,7 +37,7 @@ export interface Event {
   approved_count: number;
   late_threshold: number;
   reminder_sent: boolean;
-  qr_code_secret?: string;
+  qr_code_secret: string;
   created_at: string;
 }
 
@@ -54,6 +54,7 @@ export interface Registration {
   registered_at: string;
   processed_at: string | null;
   processed_by: string | null;
+  reject_reason?: string | null;
   username?: string;
   email?: string;
   avatar?: string;

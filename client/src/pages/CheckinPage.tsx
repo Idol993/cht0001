@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useParams, useSearchParams, Link } from 'react-router-dom';
+import { useParams, useSearchParams, Link, useNavigate, useLocation } from 'react-router-dom';
 import { useMutation } from '@tanstack/react-query';
 import { Card, Button, Result, Spin, Tag, App, Space, Descriptions } from 'antd';
 import {
@@ -14,6 +14,8 @@ import { Event } from '../types';
 export default function CheckinPage() {
   const { id } = useParams<{ id: string }>();
   const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const location = useLocation();
   const secret = searchParams.get('secret') || '';
   const { message } = App.useApp();
   const { isLoggedIn, user } = useAuthStore();
@@ -56,11 +58,15 @@ export default function CheckinPage() {
           <ExclamationCircleOutlined style={{ fontSize: 48, color: '#faad14', marginBottom: 16 }} />
           <h2>请先登录</h2>
           <p style={{ color: '#666', marginBottom: 24 }}>签到前需要登录您的账号</p>
-          <Link to={`/login?from=/checkin/${id}${secret ? `%3Fsecret%3D${secret}` : ''}`}>
-            <Button type="primary" size="large" icon={<LoginOutlined />} block>
-              去登录
-            </Button>
-          </Link>
+          <Button
+            type="primary"
+            size="large"
+            icon={<LoginOutlined />}
+            block
+            onClick={() => navigate('/login', { state: { from: location } })}
+          >
+            去登录
+          </Button>
         </Card>
       </div>
     );

@@ -3,12 +3,12 @@ import { useParams, Link, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Card, Tabs, Table, Tag, Button, Modal, Input, Space, Row, Col, Statistic, Progress,
-  Avatar, Rate, Image, Empty, Tooltip, App, QRCode, Drawer, Form, Select, message as AntMessage
+  Avatar, Rate, Image, Empty, Tooltip, App, QRCode, Drawer, Form, Select, Checkbox, List, Typography, Alert
 } from 'antd';
 import {
   TeamOutlined, QrcodeOutlined, CheckCircleOutlined, CloseCircleOutlined,
   BarChartOutlined, ExportOutlined, EyeOutlined, CrownOutlined,
-  CheckOutlined, StopOutlined, DownloadOutlined, UserOutlined
+  CheckOutlined, StopOutlined, DownloadOutlined, UserOutlined, BellOutlined, SendOutlined
 } from '@ant-design/icons';
 import ReactECharts from 'echarts-for-react';
 import dayjs from 'dayjs';
@@ -28,6 +28,9 @@ export default function EventManagePage() {
 
   const [qrOpen, setQrOpen] = useState(false);
   const [checkUser, setCheckUser] = useState<any>(null);
+  const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
+  const [announceOpen, setAnnounceOpen] = useState(false);
+  const [announceForm] = Form.useForm();
 
   const { data: eventData } = useQuery({
     queryKey: ['event', id],
@@ -56,6 +59,42 @@ export default function EventManagePage() {
     queryKey: ['event-qr', id],
     queryFn: () => get<any>(`/events/${id}/qrcode`),
     enabled: qrOpen || undefined,
+  });
+
+  const { data: announcementsData, refetch: refetchAnnouncements } = useQuery({
+    queryKey: ['event-announcements', id],
+    queryFn: () => get<any[]>(`/events/${id}/announcements`),
+    enabled: !!id,
+  });
+
+  const announceMut = useMutation({
+    mutationFn: (payload: any) => post(`/events/${id}/announce`, payload),
+    onSuccess: (r) => {
+      antMessage.success(r.message);
+      refetchAnnouncements();
+      setAnnounceOpen(false);
+      announceForm.resetFields();
+    },
+  });
+
+  const batchApproveMut = useMutation({
+    mutationFn: (ids: string[]) => Promise.all(ids.map((rid) => post(`/registrations/${rid}/approve`))),
+    onSuccess: () => {
+      antMessage.success(`已通过 ${selectedRowKeys.length} 位报名者`);
+      setSelectedRowKeys([]);
+      refetchRegs();
+      qc.invalidateQueries({ queryKey: ['event', id] });
+    },
+  });
+
+  const batchRejectMut = useMutation({
+    mutationFn: ({ ids, reason }: { ids: string[]; reason: string }) =>
+      Promise.all(ids.map((rid) => post(`/registrations/${rid}/reject`, { reason }))),
+    onSuccess: () => {
+      antMessage.success(`已拒绝 ${selectedRowKeys.length} 位报名者`);
+      setSelectedRowKeys([]);
+      refetchRegs();
+    },
   });
 
   const event = eventData?.data;
@@ -98,30 +137,80 @@ export default function EventManagePage() {
     });
   };
 
+  const handleBatchReject = () => {
+    if (selectedRowKeys.length === 0) return;
+    let reason = '';
+    modal.confirm({
+      title: `批量拒绝 ${selectedRowKeys.length} 位报名者`,
+      content: (
+        <TextArea rows={3} placeholder="请输入拒绝原因（可选）" onChange={(e) => (reason = e.target.value)} maxLength={200} />
+      ),
+      onOk: () => batchRejectMut.mutate({ ids: selectedRowKeys as string[], reason }),
+    });
+  };
+
   const handleExport = async () => {
-    const r = await get<any>(`/admin/events/${id}/export`);
+    const r = await get<any>(`/events/${id}/export-summary`);
     if (r.data) {
-      const rows = r.data.registrations.map((x: any) => ({
-        用户名: x.username,
-        邮箱: x.email,
-        报名状态: REG_STATUS_TEXT[x.status as keyof typeof REG_STATUS_TEXT],
-        签到状态: CHECKIN_TEXT[x.check_in_status as keyof typeof CHECKIN_TEXT],
-        签到时间: x.check_in_time || '',
-        评分: x.rating || '',
-        反馈: (x.feedback || '').replace(/[\r\n]/g, ' '),
-        报名时间: dayjs(x.registered_at).format('YYYY-MM-DD HH:mm'),
-      }));
+      const { summary, registrations } = r.data;
+      const typeLabels: Record<string, string> = {};
+      EVENT_TYPES.forEach((t: any) => { typeLabels[t.value] = t.label; });
+
+      const summaryLines: string[][] = [
+        ['======= 活动复盘汇总 ======='],
+        ['活动标题', summary.event_title],
+        ['活动类型', typeLabels[summary.event_type] || summary.event_type],
+        ['活动城市', summary.event_city],
+        ['活动地点', summary.event_location],
+        ['开始时间', dayjs(summary.start_time).format('YYYY-MM-DD HH:mm')],
+        ['结束时间', dayjs(summary.end_time).format('YYYY-MM-DD HH:mm')],
+        ['人数上限', summary.capacity],
+        ['报名模式', summary.registration_mode === 'free' ? '自由模式' : '审核模式'],
+        [''],
+        ['报名总人数', summary.total_registrations],
+        ['通过人数', summary.approved_count],
+        ['报名转化率', `${Math.round(summary.conversion_rate * 100)}%`],
+        ['准时到场', summary.checked_in_count - summary.late_count],
+        ['迟到人数', summary.late_count],
+        ['缺席人数', summary.absent_count],
+        ['到场率', `${Math.round(summary.attendance_rate * 100)}%`],
+        ['平均评分', summary.avg_rating ? summary.avg_rating.toFixed(1) : '未评分'],
+        ['满意度（≥4分）', summary.feedback_count ? `${Math.round(summary.satisfaction_rate * 100)}%` : 'N/A'],
+        ['反馈人数', summary.feedback_count],
+        [''],
+        ['======= 参与者明细 ======='],
+      ];
+
+      const detailHeaders = [
+        '用户名', '邮箱', '报名状态', '签到状态', '迟到分钟数',
+        '签到时间', '评分', '反馈', '反馈时间', '报名时间', '拒绝原因'
+      ];
+      const detailRows = registrations.map((x: any) => [
+        x.username,
+        x.email,
+        REG_STATUS_TEXT[x.status as keyof typeof REG_STATUS_TEXT] || x.status,
+        CHECKIN_TEXT[x.check_in_status as keyof typeof CHECKIN_TEXT] || x.check_in_status,
+        x.late_minutes != null ? x.late_minutes : '',
+        x.check_in_time ? dayjs(x.check_in_time).format('YYYY-MM-DD HH:mm') : '',
+        x.rating || '',
+        (x.feedback || '').replace(/[\r\n,]/g, ' '),
+        x.feedback_submitted_at ? dayjs(x.feedback_submitted_at).format('YYYY-MM-DD HH:mm') : '',
+        dayjs(x.registered_at).format('YYYY-MM-DD HH:mm'),
+        x.reject_reason || '',
+      ]);
+
+      const escapeCsv = (v: any) => `"${String(v ?? '').replace(/"/g, '""')}"`;
       const csv = [
-        Object.keys(rows[0]).join(','),
-        ...rows.map((row: any) =>
-          Object.values(row).map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',')
-        ),
+        ...summaryLines.map((row) => row.map(escapeCsv).join(',')),
+        detailHeaders.map(escapeCsv).join(','),
+        ...detailRows.map((row: any) => row.map(escapeCsv).join(',')),
       ].join('\n');
-      const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' });
+
+      const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `${r.data.event_title}-报名清单.csv`;
+      a.download = `${summary.event_title}-活动复盘数据.csv`;
       a.click();
       URL.revokeObjectURL(url);
       antMessage.success('导出成功');
@@ -232,9 +321,39 @@ export default function EventManagePage() {
               key: 'pending',
               label: `⏳ 待审核 (${pendingRegs.length})`,
               children: pendingRegs.length ? (
-                <Table
-                  rowKey="id"
-                  columns={[
+                <div>
+                  <div style={{ marginBottom: 12, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <div style={{ color: '#666' }}>
+                      已选 <b>{selectedRowKeys.length}</b> 人
+                    </div>
+                    <Space>
+                      <Button
+                        type="primary"
+                        icon={<CheckOutlined />}
+                        disabled={selectedRowKeys.length === 0}
+                        loading={batchApproveMut.isPending}
+                        onClick={() => batchApproveMut.mutate(selectedRowKeys as string[])}
+                      >
+                        批量通过
+                      </Button>
+                      <Button
+                        danger
+                        icon={<StopOutlined />}
+                        disabled={selectedRowKeys.length === 0}
+                        loading={batchRejectMut.isPending}
+                        onClick={handleBatchReject}
+                      >
+                        批量拒绝
+                      </Button>
+                    </Space>
+                  </div>
+                  <Table
+                    rowKey="id"
+                    rowSelection={{
+                      selectedRowKeys,
+                      onChange: setSelectedRowKeys,
+                    }}
+                    columns={[
                     { title: '用户', render: (_: any, r: any) => (
                       <Space>
                         <Avatar src={r.avatar} icon={<UserOutlined />} />
@@ -262,10 +381,11 @@ export default function EventManagePage() {
                   dataSource={pendingRegs}
                   pagination={{ pageSize: 8 }}
                 />
-              ) : <Empty description="暂无待审核报名" />
-            },
-            {
-              key: 'approved',
+              </div>
+            ) : <Empty description="暂无待审核报名" />
+          },
+          {
+            key: 'approved',
               label: `✅ 已通过 (${approvedRegs.length})`,
               children: approvedRegs.length ? (
                 <div>
@@ -362,6 +482,51 @@ export default function EventManagePage() {
                   </div>
                 ) : <Empty />
             },
+            {
+              key: 'announcements',
+              label: '📢 活动公告',
+              children: (
+                <div style={{ marginTop: 8 }}>
+                  <div style={{ marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div style={{ color: '#666' }}>
+                      公告会推送给所有已通过报名的参与者（已通过 {approvedRegs.length} 人）
+                    </div>
+                    <Button type="primary" icon={<SendOutlined />} onClick={() => setAnnounceOpen(true)}>
+                      发布新公告
+                    </Button>
+                  </div>
+                  {announcementsData?.data && announcementsData.data.length > 0 ? (
+                    <List
+                      itemLayout="vertical"
+                      dataSource={announcementsData.data}
+                      renderItem={(item: any) => (
+                        <List.Item style={{ padding: '16px 0', borderBottom: '1px solid #f0f0f0' }}>
+                          <List.Item.Meta
+                            avatar={<BellOutlined style={{ fontSize: 24, color: '#722ed1' }} />}
+                            title={
+                              <Space>
+                                <span style={{ fontWeight: 600, fontSize: 16 }}>{item.title}</span>
+                                <Tag color="blue">已发送 {item.sent_count} 人</Tag>
+                                <span style={{ color: '#999', fontSize: 12 }}>
+                                  {dayjs(item.created_at).format('YYYY-MM-DD HH:mm')}
+                                </span>
+                              </Space>
+                            }
+                            description={
+                              <Typography.Paragraph style={{ whiteSpace: 'pre-wrap', marginTop: 8, color: '#444' }}>
+                                {item.content}
+                              </Typography.Paragraph>
+                            }
+                          />
+                        </List.Item>
+                      )}
+                    />
+                  ) : (
+                    <Empty description="暂无公告记录" />
+                  )}
+                </div>
+              )
+            },
           ]}
         />
       </Card>
@@ -403,7 +568,7 @@ export default function EventManagePage() {
             onClick={() => checkinMut.mutate({
               event_id: id,
               user_id: checkUser?.user_id,
-              secret: event.qr_code_secret
+              secret: event?.qr_code_secret
             })}>
             确认核销
           </Button>
@@ -421,6 +586,35 @@ export default function EventManagePage() {
             </div>
           </div>
         )}
+      </Modal>
+      <Modal
+        title="发布活动公告"
+        open={announceOpen}
+        onCancel={() => setAnnounceOpen(false)}
+        footer={[
+          <Button onClick={() => setAnnounceOpen(false)}>取消</Button>,
+          <Button type="primary" icon={<SendOutlined />}
+            loading={announceMut.isPending}
+            onClick={() => announceForm.submit()}>
+            发送公告
+          </Button>
+        ]}
+        width={560}
+      >
+        <Form
+          form={announceForm}
+          layout="vertical"
+          onFinish={(v) => announceMut.mutate(v)}
+          initialValues={{ title: `活动公告：${event?.title || ''}` }}
+        >
+          <Form.Item name="title" label="公告标题" rules={[{ required: true, message: '请输入标题' }, { max: 100 }]}>
+            <Input placeholder="简短描述公告主题" maxLength={100} />
+          </Form.Item>
+          <Form.Item name="content" label="公告内容" rules={[{ required: true, message: '请输入公告内容' }, { min: 1, max: 2000 }]}>
+            <TextArea rows={6} placeholder="输入要通知所有参与者的内容..." maxLength={2000} showCount />
+          </Form.Item>
+          <Alert type="info" showIcon message={`公告将发送给当前已通过报名的 ${approvedRegs.length} 位参与者`} />
+        </Form>
       </Modal>
     </div>
   );

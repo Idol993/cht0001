@@ -46,6 +46,7 @@ function formatEventRow(row: Event & { organizer_name: string; organizer_avatar:
     approved_count: row.approved_count,
     late_threshold: row.late_threshold,
     reminder_sent: row.reminder_sent === 1,
+    qr_code_secret: row.qr_code_secret,
     created_at: row.created_at,
   };
 }
@@ -268,6 +269,151 @@ router.patch('/:id/status', authMiddleware, (req: AuthRequest, res) => {
     db.prepare('UPDATE events SET status = ?, updated_at = ? WHERE id = ?')
       .run(status, new Date().toISOString(), req.params.id);
     return success(res, null, '活动状态已更新');
+  } catch (e) {
+    return serverError(res, e);
+  }
+});
+
+router.post('/:id/announce', authMiddleware, (req: AuthRequest, res) => {
+  try {
+    const { title, content } = req.body as { title?: string; content?: string };
+    if (!content || content.trim().length < 1) return fail(res, '公告内容不能为空');
+
+    const event = db.prepare('SELECT * FROM events WHERE id = ?').get(req.params.id) as Event | undefined;
+    if (!event) return notFound(res, '活动不存在');
+    if (event.organizer_id !== req.user!.userId && req.user!.role !== 'admin') {
+      return fail(res, '您没有权限发布公告', 403, 403);
+    }
+
+    const recipients = db.prepare(`
+      SELECT user_id FROM registrations WHERE event_id = ? AND status = 'approved'
+    `).all(req.params.id) as { user_id: string }[];
+
+    if (recipients.length === 0) {
+      return fail(res, '当前没有已通过报名的参与者');
+    }
+
+    const nowStr = new Date().toISOString();
+    const finalTitle = (title || `活动公告：${event.title}`).slice(0, 100);
+    const finalContent = content.trim().slice(0, 2000);
+
+    const stmt = db.prepare(`INSERT INTO notifications (id, user_id, type, title, content, related_id, read, created_at)
+      VALUES (?, ?, 'announcement', ?, ?, ?, 0, ?)`);
+
+    const trans = db.transaction((list: { user_id: string }[]) => {
+      for (const u of list) {
+        stmt.run(uuidv4(), u.user_id, finalTitle, finalContent, req.params.id, nowStr);
+      }
+    });
+    trans(recipients);
+
+    return success(res, {
+      sent_count: recipients.length,
+      created_at: nowStr,
+      title: finalTitle,
+      content: finalContent,
+    }, `公告已发送给 ${recipients.length} 位参与者`);
+  } catch (e) {
+    return serverError(res, e);
+  }
+});
+
+router.get('/:id/announcements', authMiddleware, (req: AuthRequest, res) => {
+  try {
+    const event = db.prepare('SELECT * FROM events WHERE id = ?').get(req.params.id) as Event | undefined;
+    if (!event) return notFound(res, '活动不存在');
+    if (event.organizer_id !== req.user!.userId && req.user!.role !== 'admin') {
+      return fail(res, '您没有权限查看公告历史', 403, 403);
+    }
+
+    const approvedCount = (db.prepare(`
+      SELECT COUNT(*) as c FROM registrations WHERE event_id = ? AND status = 'approved'
+    `).get(req.params.id) as { c: number }).c;
+
+    const list = db.prepare(`
+      SELECT title, content, created_at
+      FROM notifications
+      WHERE type = 'announcement' AND related_id = ?
+      GROUP BY created_at, title, content
+      ORDER BY created_at DESC
+    `).all(req.params.id) as { title: string; content: string; created_at: string }[];
+
+    return success(res, list.map((x) => ({
+      title: x.title,
+      content: x.content,
+      created_at: x.created_at,
+      sent_count: approvedCount,
+    })));
+  } catch (e) {
+    return serverError(res, e);
+  }
+});
+
+router.get('/:id/export-summary', authMiddleware, (req: AuthRequest, res) => {
+  try {
+    const event = db.prepare('SELECT * FROM events WHERE id = ?').get(req.params.id) as Event | undefined;
+    if (!event) return notFound(res, '活动不存在');
+    if (event.organizer_id !== req.user!.userId && req.user!.role !== 'admin') {
+      return fail(res, '您没有权限导出', 403, 403);
+    }
+
+    const rows = db.prepare(`
+      SELECT r.*, u.username, u.email, u.avatar
+      FROM registrations r
+      JOIN users u ON r.user_id = u.id
+      WHERE r.event_id = ?
+      ORDER BY r.registered_at DESC
+    `).all(req.params.id) as any[];
+
+    let totalApproved = 0, totalCheckedIn = 0, totalLate = 0, totalAbsent = 0;
+    let totalRating = 0, ratingCount = 0;
+    const registrations = rows.map((r) => {
+      if (r.status === 'approved') totalApproved++;
+      if (r.check_in_status === 'checked_in') totalCheckedIn++;
+      if (r.check_in_status === 'late') { totalLate++; totalCheckedIn++; }
+      if (r.check_in_status === 'absent') totalAbsent++;
+      if (typeof r.rating === 'number') { totalRating += r.rating; ratingCount++; }
+      let lateMinutes: number | null = null;
+      if ((r.check_in_status === 'late' || r.check_in_status === 'checked_in') && r.check_in_time) {
+        lateMinutes = Math.max(0, Math.round(dayjs(r.check_in_time).diff(dayjs(event.start_time), 'minute', true)));
+      }
+      return {
+        username: r.username,
+        email: r.email,
+        status: r.status,
+        check_in_status: r.check_in_status,
+        late_minutes: lateMinutes,
+        check_in_time: r.check_in_time,
+        rating: r.rating,
+        feedback: r.feedback,
+        feedback_submitted_at: r.feedback_submitted_at,
+        registered_at: r.registered_at,
+        reject_reason: r.reject_reason,
+      };
+    });
+
+    const summary = {
+      event_title: event.title,
+      event_type: event.type,
+      event_city: event.city,
+      event_location: event.location,
+      start_time: event.start_time,
+      end_time: event.end_time,
+      capacity: event.capacity,
+      registration_mode: event.registration_mode,
+      total_registrations: rows.length,
+      approved_count: totalApproved,
+      conversion_rate: rows.length > 0 ? totalApproved / rows.length : 0,
+      attendance_rate: totalApproved > 0 ? totalCheckedIn / totalApproved : 0,
+      checked_in_count: totalCheckedIn,
+      late_count: totalLate,
+      absent_count: totalAbsent,
+      avg_rating: ratingCount > 0 ? totalRating / ratingCount : 0,
+      feedback_count: ratingCount,
+      satisfaction_rate: ratingCount > 0 ? registrations.filter((r: any) => (r.rating || 0) >= 4).length / ratingCount : 0,
+    };
+
+    return success(res, { event, summary, registrations });
   } catch (e) {
     return serverError(res, e);
   }

@@ -64,6 +64,7 @@ export function initDatabase() {
       registered_at TEXT NOT NULL,
       processed_at TEXT,
       processed_by TEXT,
+      reject_reason TEXT,
       UNIQUE(event_id, user_id)
     );
 
@@ -108,4 +109,8 @@ export function initDatabase() {
       new Date().toISOString()
     );
   }
+
+  try {
+    _db.prepare('ALTER TABLE registrations ADD COLUMN reject_reason TEXT').run();
+  } catch {}
 }

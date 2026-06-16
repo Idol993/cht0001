@@ -61,8 +61,17 @@ export default function MyRegistrationsPage() {
     {
       title: '报名状态',
       dataIndex: 'status',
-      width: 100,
-      render: (s: any) => <Tag color={REG_STATUS_COLOR[s] as any} style={{ fontSize: 13 }}>{REG_STATUS_TEXT[s]}</Tag>,
+      width: 220,
+      render: (s: any, r: Registration) => (
+        <div>
+          <Tag color={REG_STATUS_COLOR[s] as any} style={{ fontSize: 13 }}>{REG_STATUS_TEXT[s]}</Tag>
+          {s === 'rejected' && r.reject_reason && (
+            <div style={{ marginTop: 4, fontSize: 12, color: '#ff4d4f', paddingLeft: 4 }}>
+              <StopOutlined /> 原因：{r.reject_reason}
+            </div>
+          )}
+        </div>
+      ),
     },
     {
       title: '签到状态',

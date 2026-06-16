@@ -196,8 +196,8 @@ router.post('/registrations/:id/reject', authMiddleware, (req: AuthRequest, res)
     if (reg.status !== 'pending') return fail(res, '当前状态无法审核');
 
     const now = new Date().toISOString();
-    db.prepare(`UPDATE registrations SET status = 'rejected', processed_at = ?, processed_by = ? WHERE id = ?`)
-      .run(now, req.user!.userId, req.params.id);
+    db.prepare(`UPDATE registrations SET status = 'rejected', processed_at = ?, processed_by = ?, reject_reason = ? WHERE id = ?`)
+      .run(now, req.user!.userId, reason || null, req.params.id);
 
     const notifId = uuidv4();
     db.prepare(`INSERT INTO notifications (id, user_id, type, title, content, related_id, read, created_at)

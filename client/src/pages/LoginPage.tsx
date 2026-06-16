@@ -1,6 +1,6 @@
 import { Form, Input, Button, Card, Checkbox, App } from 'antd';
 import { UserOutlined, LockOutlined, MailOutlined } from '@ant-design/icons';
-import { Link, useNavigate, useLocation } from 'react-router-dom';
+import { Link, useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { useMutation } from '@tanstack/react-query';
 import { post } from '../utils/request';
 import { useAuthStore } from '../store/auth';
@@ -14,9 +14,20 @@ interface LoginData {
 export default function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
+  const [searchParams] = useSearchParams();
   const { message } = App.useApp();
   const setAuth = useAuthStore((s) => s.setAuth);
-  const from = (location.state as any)?.from?.pathname || '/';
+
+  const queryFrom = searchParams.get('from') || '';
+  const stateFrom = (location.state as any)?.from;
+  let from = '/';
+  if (queryFrom) {
+    from = queryFrom;
+  } else if (stateFrom) {
+    const sPath = stateFrom.pathname || '/';
+    const sSearch = stateFrom.search || '';
+    from = sPath + sSearch;
+  }
 
   const mutation = useMutation({
     mutationFn: (data: LoginData) => post<{ token: string; user: User }>('/auth/login', data),
