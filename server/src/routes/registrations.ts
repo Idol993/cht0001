@@ -20,8 +20,8 @@ router.post('/events/:id/register', authMiddleware, (req: AuthRequest, res) => {
     if (event.organizer_id === req.user!.userId) {
       return fail(res, '活动组织者不能报名自己的活动');
     }
-    if (dayjs(event.start_time).isBefore(dayjs())) {
-      return fail(res, '活动已开始，无法报名');
+    if (event.status === 'ended' || event.status === 'taken_down') {
+      return fail(res, '活动已结束或已下架，无法报名');
     }
 
     const existing = db.prepare('SELECT * FROM registrations WHERE event_id = ? AND user_id = ?')

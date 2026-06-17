@@ -58,7 +58,7 @@ router.post('/checkin/:eventId', authMiddleware, (req: AuthRequest, res) => {
     const lateThreshold = event.late_threshold || 30;
 
     if (now.isBefore(startTime.subtract(1, 'hour'))) {
-      return fail(res, '签到尚未开放，请在活动开始前1小时内签到');
+      return fail(res, `签到尚未开放，活动将于 ${startTime.format('YYYY-MM-DD HH:mm')} 开始，开始前1小时开放签到`);
     }
 
     const isLate = now.isAfter(startTime.add(lateThreshold, 'minute'));
