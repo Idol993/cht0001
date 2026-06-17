@@ -71,11 +71,23 @@ export function initDatabase() {
     CREATE TABLE IF NOT EXISTS notifications (
       id TEXT PRIMARY KEY,
       user_id TEXT NOT NULL,
-      type TEXT NOT NULL,
+      type TEXT NOT NULL DEFAULT 'system',
       title TEXT NOT NULL,
       content TEXT NOT NULL,
       related_id TEXT,
       read INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS event_announcements (
+      id TEXT PRIMARY KEY,
+      event_id TEXT NOT NULL,
+      organizer_id TEXT NOT NULL,
+      announcement_type TEXT NOT NULL DEFAULT 'normal',
+      title TEXT NOT NULL,
+      content TEXT NOT NULL,
+      sent_count INTEGER NOT NULL DEFAULT 0,
+      recipient_ids TEXT NOT NULL,
       created_at TEXT NOT NULL
     );
 

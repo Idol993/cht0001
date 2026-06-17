@@ -173,7 +173,7 @@ router.post('/registrations/:id/approve', authMiddleware, (req: AuthRequest, res
 
     const notifId = uuidv4();
     db.prepare(`INSERT INTO notifications (id, user_id, type, title, content, related_id, read, created_at)
-      VALUES (?, ?, 'system', '报名审核通过', '恭喜！您报名的活动《${event.title}》已通过审核，请准时参加！', ?, 0, ?)`)
+      VALUES (?, ?, 'audit_approved', '报名审核通过', '恭喜！您报名的活动《${event.title}》已通过审核，请准时参加！', ?, 0, ?)`)
       .run(notifId, reg.user_id, event.id, now);
 
     return success(res, null, '已通过审核');
@@ -201,7 +201,7 @@ router.post('/registrations/:id/reject', authMiddleware, (req: AuthRequest, res)
 
     const notifId = uuidv4();
     db.prepare(`INSERT INTO notifications (id, user_id, type, title, content, related_id, read, created_at)
-      VALUES (?, ?, 'system', '报名未通过', '很遗憾，您报名的活动《${event.title}》未通过审核${reason ? '，原因：' + reason : ''}。', ?, 0, ?)`)
+      VALUES (?, ?, 'audit_rejected', '报名未通过', '很遗憾，您报名的活动《${event.title}》未通过审核${reason ? '，原因：' + reason : ''}。', ?, 0, ?)`)
       .run(notifId, reg.user_id, event.id, now);
 
     return success(res, null, '已拒绝报名');

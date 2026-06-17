@@ -31,6 +31,7 @@ export default function EventManagePage() {
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
   const [announceOpen, setAnnounceOpen] = useState(false);
   const [announceForm] = Form.useForm();
+  const [previewOpen, setPreviewOpen] = useState(false);
 
   const { data: eventData } = useQuery({
     queryKey: ['event', id],
@@ -67,6 +68,18 @@ export default function EventManagePage() {
     enabled: !!id,
   });
 
+  const { data: chartData, refetch: refetchCharts } = useQuery({
+    queryKey: ['event-chart-data', id],
+    queryFn: () => get<any>(`/events/${id}/chart-data`),
+    enabled: !!id,
+  });
+
+  const { data: recipientsData } = useQuery({
+    queryKey: ['event-recipients', id],
+    queryFn: () => get<any[]>(`/events/${id}/recipients`),
+    enabled: previewOpen || undefined,
+  });
+
   const announceMut = useMutation({
     mutationFn: (payload: any) => post(`/events/${id}/announce`, payload),
     onSuccess: (r) => {
@@ -83,7 +96,9 @@ export default function EventManagePage() {
       antMessage.success(`已通过 ${selectedRowKeys.length} 位报名者`);
       setSelectedRowKeys([]);
       refetchRegs();
+      refetchCharts();
       qc.invalidateQueries({ queryKey: ['event', id] });
+      qc.invalidateQueries({ queryKey: ['event-stats', id] });
     },
   });
 
@@ -94,6 +109,8 @@ export default function EventManagePage() {
       antMessage.success(`已拒绝 ${selectedRowKeys.length} 位报名者`);
       setSelectedRowKeys([]);
       refetchRegs();
+      refetchCharts();
+      qc.invalidateQueries({ queryKey: ['event-stats', id] });
     },
   });
 
@@ -107,23 +124,40 @@ export default function EventManagePage() {
     onSuccess: () => {
       antMessage.success('已通过');
       refetchRegs();
+      refetchCharts();
       qc.invalidateQueries({ queryKey: ['event', id] });
+      qc.invalidateQueries({ queryKey: ['event-stats', id] });
     },
   });
 
   const rejectMut = useMutation({
     mutationFn: ({ rid, reason }: any) => post(`/registrations/${rid}/reject`, { reason }),
+    onSuccess: () => {
+      refetchRegs();
+      refetchCharts();
+      qc.invalidateQueries({ queryKey: ['event-stats', id] });
+    },
   });
 
   const checkinMut = useMutation({
     mutationFn: (payload: any) => post('/organizer-checkin', payload),
-    onSuccess: (r) => { antMessage.success(r.data?.message || r.message); refetchRegs(); setCheckUser(null);
+    onSuccess: (r) => {
+      antMessage.success(r.data?.message || r.message);
+      refetchRegs();
+      refetchCharts();
+      setCheckUser(null);
+      qc.invalidateQueries({ queryKey: ['event-stats', id] });
     }
   });
 
   const markAbsentMut = useMutation({
     mutationFn: () => post(`/events/${id}/mark-absentees`),
-    onSuccess: (r) => antMessage.success(r.message)
+    onSuccess: (r) => {
+      antMessage.success(r.message);
+      refetchRegs();
+      refetchCharts();
+      qc.invalidateQueries({ queryKey: ['event-stats', id] });
+    }
   });
 
   const handleReject = (r: Registration) => {
@@ -249,6 +283,70 @@ export default function EventManagePage() {
         { value: stats.basic?.rejected || 0, name: '已拒绝', itemStyle: { color: '#ff4d4f' } },
         { value: stats.basic?.cancelled || 0, name: '已取消', itemStyle: { color: '#999' } },
       ].filter((x) => x.value > 0),
+    }],
+  } : null;
+
+  const regTrendChart = chartData?.data?.registration_trend?.length ? {
+    tooltip: { trigger: 'axis' },
+    legend: { data: ['每日新增', '累计报名'], top: 0 },
+    xAxis: {
+      type: 'category',
+      data: chartData.data.registration_trend.map((d: any) => d.day),
+    },
+    yAxis: [{ type: 'value', min: 0 }, { type: 'value', min: 0 }],
+    series: [
+      {
+        name: '每日新增',
+        type: 'bar',
+        data: chartData.data.registration_trend.map((d: any) => d.count),
+        itemStyle: { color: '#722ed1', borderRadius: [4, 4, 0, 0] },
+      },
+      {
+        name: '累计报名',
+        type: 'line',
+        smooth: true,
+        yAxisIndex: 1,
+        data: chartData.data.registration_trend.map((d: any) => d.cumulative),
+        lineStyle: { color: '#1890ff', width: 3 },
+        itemStyle: { color: '#1890ff' },
+      },
+    ],
+  } : null;
+
+  const ratingChart = chartData?.data?.rating_distribution?.some((x: any) => x.count > 0) ? {
+    tooltip: { trigger: 'axis' },
+    xAxis: {
+      type: 'category',
+      data: ['1星', '2星', '3星', '4星', '5星'],
+    },
+    yAxis: { type: 'value', min: 0 },
+    series: [{
+      type: 'bar',
+      data: chartData.data.rating_distribution.map((d: any) => ({
+        value: d.count,
+        itemStyle: {
+          color: d.rating >= 4 ? '#52c41a' : d.rating >= 3 ? '#faad14' : '#ff4d4f',
+          borderRadius: [6, 6, 0, 0]
+        },
+      })),
+      label: { show: true, position: 'top', formatter: '{c} 人' },
+      barWidth: '50%',
+    }],
+  } : null;
+
+  const checkinTrendChart = chartData?.data?.checkin_trend?.length ? {
+    tooltip: { trigger: 'axis' },
+    xAxis: {
+      type: 'category',
+      data: chartData.data.checkin_trend.map((d: any) => d.hour),
+    },
+    yAxis: { type: 'value', min: 0 },
+    series: [{
+      type: 'line',
+      smooth: true,
+      areaStyle: { opacity: 0.3, color: '#52c41a' },
+      lineStyle: { color: '#52c41a', width: 2 },
+      data: chartData.data.checkin_trend.map((d: any) => d.count),
     }],
   } : null;
 
@@ -438,7 +536,7 @@ export default function EventManagePage() {
             {
               key: 'stats',
               label: '📊 数据统计',
-              children: stats ? (
+              children: (
                 <div>
                   <Row gutter={[24, 24]} style={{ marginTop: 16 }}>
                     <Col xs={24} md={12}>
@@ -455,6 +553,27 @@ export default function EventManagePage() {
                         ) : <Empty description="活动结束后统计" style={{ padding: 40 }} />}
                       </Card>
                     </Col>
+                    <Col xs={24} md={12}>
+                      <Card title="报名趋势">
+                        {regTrendChart ? (
+                          <ReactECharts option={regTrendChart} style={{ height: 280 }} />
+                        ) : <Empty description="暂无报名记录" style={{ padding: 40 }} />}
+                      </Card>
+                    </Col>
+                    <Col xs={24} md={12}>
+                      <Card title="评分分布">
+                        {ratingChart ? (
+                          <ReactECharts option={ratingChart} style={{ height: 280 }} />
+                        ) : <Empty description="暂无评分数据" style={{ padding: 40 }} />}
+                      </Card>
+                    </Col>
+                    {checkinTrendChart && (
+                      <Col xs={24}>
+                        <Card title="到场时段分布">
+                          <ReactECharts option={checkinTrendChart} style={{ height: 260 }} />
+                        </Card>
+                      </Col>
+                    )}
                     <Col span={24}>
                       <Card title="参与者反馈">
                         {feedbacks.length ? (
@@ -478,9 +597,9 @@ export default function EventManagePage() {
                         ) : <Empty description="暂无反馈" />}
                       </Card>
                     </Col>
-                    </Row>
-                  </div>
-                ) : <Empty />
+                  </Row>
+                </div>
+              )
             },
             {
               key: 'announcements',
@@ -489,37 +608,57 @@ export default function EventManagePage() {
                 <div style={{ marginTop: 8 }}>
                   <div style={{ marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div style={{ color: '#666' }}>
-                      公告会推送给所有已通过报名的参与者（已通过 {approvedRegs.length} 人）
+                      公告会推送给所有已通过报名的参与者（当前已通过 {approvedRegs.length} 人）
                     </div>
-                    <Button type="primary" icon={<SendOutlined />} onClick={() => setAnnounceOpen(true)}>
-                      发布新公告
-                    </Button>
+                    <Space>
+                      <Button icon={<EyeOutlined />} onClick={() => setPreviewOpen(true)}>
+                        预览接收人
+                      </Button>
+                      <Button type="primary" icon={<SendOutlined />} onClick={() => setAnnounceOpen(true)}>
+                        发布新公告
+                      </Button>
+                    </Space>
                   </div>
                   {announcementsData?.data && announcementsData.data.length > 0 ? (
                     <List
                       itemLayout="vertical"
                       dataSource={announcementsData.data}
-                      renderItem={(item: any) => (
-                        <List.Item style={{ padding: '16px 0', borderBottom: '1px solid #f0f0f0' }}>
-                          <List.Item.Meta
-                            avatar={<BellOutlined style={{ fontSize: 24, color: '#722ed1' }} />}
-                            title={
-                              <Space>
-                                <span style={{ fontWeight: 600, fontSize: 16 }}>{item.title}</span>
-                                <Tag color="blue">已发送 {item.sent_count} 人</Tag>
-                                <span style={{ color: '#999', fontSize: 12 }}>
-                                  {dayjs(item.created_at).format('YYYY-MM-DD HH:mm')}
-                                </span>
-                              </Space>
-                            }
-                            description={
-                              <Typography.Paragraph style={{ whiteSpace: 'pre-wrap', marginTop: 8, color: '#444' }}>
-                                {item.content}
-                              </Typography.Paragraph>
-                            }
-                          />
-                        </List.Item>
-                      )}
+                      renderItem={(item: any) => {
+                        const typeMap: Record<string, { color: string; text: string; icon: string }> = {
+                          normal: { color: 'blue', text: '普通', icon: '📢' },
+                          reminder: { color: 'orange', text: '提醒', icon: '⏰' },
+                          reschedule: { color: 'purple', text: '改期', icon: '📅' },
+                        };
+                        const t = typeMap[item.announcement_type] || typeMap.normal;
+                        return (
+                          <List.Item style={{ padding: '16px 0', borderBottom: '1px solid #f0f0f0' }}>
+                            <List.Item.Meta
+                              avatar={<BellOutlined style={{ fontSize: 24, color: '#722ed1' }} />}
+                              title={
+                                <Space>
+                                  <span style={{ fontWeight: 600, fontSize: 16 }}>{t.icon} {item.title}</span>
+                                  <Tag color={t.color}>{t.text}</Tag>
+                                  <Tag color="blue">已发送 {item.sent_count} 人</Tag>
+                                  <span style={{ color: '#999', fontSize: 12 }}>
+                                    {dayjs(item.created_at).format('YYYY-MM-DD HH:mm')}
+                                  </span>
+                                </Space>
+                              }
+                              description={
+                                <div>
+                                  <div style={{ color: '#888', fontSize: 12, marginBottom: 4 }}>
+                                    发布者：{item.organizer_name || '管理员'}
+                                  </div>
+                                  <Typography.Paragraph
+                                    style={{ whiteSpace: 'pre-wrap', marginTop: 8, color: '#444' }}>
+                                    {item.content}
+                                  </Typography.Paragraph>
+                                </div>
+                              }
+                            />
+                          </List.Item>
+                        );
+                      }}
                     />
                   ) : (
                     <Empty description="暂无公告记录" />
@@ -593,20 +732,28 @@ export default function EventManagePage() {
         onCancel={() => setAnnounceOpen(false)}
         footer={[
           <Button onClick={() => setAnnounceOpen(false)}>取消</Button>,
+          <Button icon={<EyeOutlined />} onClick={() => setPreviewOpen(true)}>预览接收人</Button>,
           <Button type="primary" icon={<SendOutlined />}
             loading={announceMut.isPending}
             onClick={() => announceForm.submit()}>
             发送公告
           </Button>
         ]}
-        width={560}
+        width={600}
       >
         <Form
           form={announceForm}
           layout="vertical"
           onFinish={(v) => announceMut.mutate(v)}
-          initialValues={{ title: `活动公告：${event?.title || ''}` }}
+          initialValues={{ title: `【公告】${event?.title || ''}`, announcement_type: 'normal' }}
         >
+          <Form.Item name="announcement_type" label="公告类型" rules={[{ required: true }]}>
+            <Select options={[
+              { value: 'normal', label: '📢 普通公告' },
+              { value: 'reminder', label: '⏰ 活动提醒' },
+              { value: 'reschedule', label: '📅 改期通知' },
+            ]} />
+          </Form.Item>
           <Form.Item name="title" label="公告标题" rules={[{ required: true, message: '请输入标题' }, { max: 100 }]}>
             <Input placeholder="简短描述公告主题" maxLength={100} />
           </Form.Item>
@@ -615,6 +762,29 @@ export default function EventManagePage() {
           </Form.Item>
           <Alert type="info" showIcon message={`公告将发送给当前已通过报名的 ${approvedRegs.length} 位参与者`} />
         </Form>
+      </Modal>
+
+      <Modal
+        title={`接收人列表（共 ${approvedRegs.length} 位）`}
+        open={previewOpen}
+        onCancel={() => setPreviewOpen(false)}
+        footer={[<Button type="primary" onClick={() => setPreviewOpen(false)}>确定</Button>]}
+        width={600}
+      >
+        {recipientsData?.data && recipientsData.data.length > 0 ? (
+          <List
+            dataSource={recipientsData.data}
+            renderItem={(u: any) => (
+              <List.Item style={{ padding: '8px 0', borderBottom: '1px solid #f0f0f0' }}>
+                <List.Item.Meta
+                  avatar={<Avatar src={u.avatar} icon={<UserOutlined />} />}
+                  title={u.username}
+                  description={u.email}
+                />
+              </List.Item>
+            )}
+          />
+        ) : <Empty description="暂无接收人" />}
       </Modal>
     </div>
   );

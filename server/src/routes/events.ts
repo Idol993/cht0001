@@ -274,10 +274,34 @@ router.patch('/:id/status', authMiddleware, (req: AuthRequest, res) => {
   }
 });
 
+router.get('/:id/recipients', authMiddleware, (req: AuthRequest, res) => {
+  try {
+    const event = db.prepare('SELECT * FROM events WHERE id = ?').get(req.params.id) as Event | undefined;
+    if (!event) return notFound(res, '活动不存在');
+    if (event.organizer_id !== req.user!.userId && req.user!.role !== 'admin') {
+      return fail(res, '您没有权限', 403, 403);
+    }
+
+    const recipients = db.prepare(`
+      SELECT u.id, u.username, u.email, u.avatar
+      FROM registrations r
+      JOIN users u ON r.user_id = u.id
+      WHERE r.event_id = ? AND r.status = 'approved'
+      ORDER BY r.registered_at DESC
+    `).all(req.params.id);
+
+    return success(res, recipients);
+  } catch (e) {
+    return serverError(res, e);
+  }
+});
+
 router.post('/:id/announce', authMiddleware, (req: AuthRequest, res) => {
   try {
-    const { title, content } = req.body as { title?: string; content?: string };
+    const { title, content, announcement_type } = req.body as { title?: string; content?: string; announcement_type?: string };
     if (!content || content.trim().length < 1) return fail(res, '公告内容不能为空');
+    const validTypes = ['normal', 'reminder', 'reschedule'];
+    const finalType = validTypes.includes(announcement_type || '') ? announcement_type! : 'normal';
 
     const event = db.prepare('SELECT * FROM events WHERE id = ?').get(req.params.id) as Event | undefined;
     if (!event) return notFound(res, '活动不存在');
@@ -294,24 +318,37 @@ router.post('/:id/announce', authMiddleware, (req: AuthRequest, res) => {
     }
 
     const nowStr = new Date().toISOString();
-    const finalTitle = (title || `活动公告：${event.title}`).slice(0, 100);
+    const typePrefix: Record<string, string> = { normal: '【公告】', reminder: '【提醒】', reschedule: '【改期】' };
+    const finalTitle = (title || `${typePrefix[finalType]}${event.title}`).slice(0, 100);
     const finalContent = content.trim().slice(0, 2000);
+    const recipientIds = recipients.map((r) => r.user_id);
+    const recipientIdsStr = JSON.stringify(recipientIds);
+    const notifType = finalType === 'reschedule' ? 'reschedule' : 'announcement';
+    const announcementId = uuidv4();
 
-    const stmt = db.prepare(`INSERT INTO notifications (id, user_id, type, title, content, related_id, read, created_at)
-      VALUES (?, ?, 'announcement', ?, ?, ?, 0, ?)`);
+    const insertNotif = db.prepare(`INSERT INTO notifications (id, user_id, type, title, content, related_id, read, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, 0, ?)`);
 
-    const trans = db.transaction((list: { user_id: string }[]) => {
-      for (const u of list) {
-        stmt.run(uuidv4(), u.user_id, finalTitle, finalContent, req.params.id, nowStr);
+    const trans = db.transaction(() => {
+      db.prepare(`INSERT INTO event_announcements
+        (id, event_id, organizer_id, announcement_type, title, content, sent_count, recipient_ids, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+        announcementId, req.params.id, req.user!.userId, finalType,
+        finalTitle, finalContent, recipients.length, recipientIdsStr, nowStr
+      );
+      for (const u of recipients) {
+        insertNotif.run(uuidv4(), u.user_id, notifType, finalTitle, finalContent, req.params.id, nowStr);
       }
     });
-    trans(recipients);
+    trans();
 
     return success(res, {
+      id: announcementId,
       sent_count: recipients.length,
       created_at: nowStr,
       title: finalTitle,
       content: finalContent,
+      announcement_type: finalType,
     }, `公告已发送给 ${recipients.length} 位参与者`);
   } catch (e) {
     return serverError(res, e);
@@ -326,23 +363,23 @@ router.get('/:id/announcements', authMiddleware, (req: AuthRequest, res) => {
       return fail(res, '您没有权限查看公告历史', 403, 403);
     }
 
-    const approvedCount = (db.prepare(`
-      SELECT COUNT(*) as c FROM registrations WHERE event_id = ? AND status = 'approved'
-    `).get(req.params.id) as { c: number }).c;
-
     const list = db.prepare(`
-      SELECT title, content, created_at
-      FROM notifications
-      WHERE type = 'announcement' AND related_id = ?
-      GROUP BY created_at, title, content
-      ORDER BY created_at DESC
-    `).all(req.params.id) as { title: string; content: string; created_at: string }[];
+      SELECT ea.*, u.username as organizer_name
+      FROM event_announcements ea
+      JOIN users u ON ea.organizer_id = u.id
+      WHERE ea.event_id = ?
+      ORDER BY ea.created_at DESC
+    `).all(req.params.id) as any[];
 
-    return success(res, list.map((x) => ({
-      title: x.title,
-      content: x.content,
-      created_at: x.created_at,
-      sent_count: approvedCount,
+    return success(res, list.map((a) => ({
+      id: a.id,
+      title: a.title,
+      content: a.content,
+      announcement_type: a.announcement_type,
+      sent_count: a.sent_count,
+      created_at: a.created_at,
+      organizer_name: a.organizer_name,
+      recipient_ids: JSON.parse(a.recipient_ids || '[]'),
     })));
   } catch (e) {
     return serverError(res, e);

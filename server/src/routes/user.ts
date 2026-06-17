@@ -8,12 +8,22 @@ const router = Router();
 
 router.get('/notifications', authMiddleware, (req: AuthRequest, res) => {
   try {
-    const { unread_only = '0', page = 1, page_size = 20 } = req.query;
+    const { unread_only = '0', type, page = 1, page_size = 50 } = req.query;
     const conditions = ['user_id = ?'];
     const params: any[] = [req.user!.userId];
 
     if (unread_only === '1') {
       conditions.push('read = 0');
+    }
+    if (type && typeof type === 'string' && type !== 'all') {
+      if (type === 'announcement') {
+        conditions.push(`(type = 'announcement' OR type = 'reschedule')`);
+      } else if (type === 'audit') {
+        conditions.push(`(type = 'audit_approved' OR type = 'audit_rejected')`);
+      } else {
+        conditions.push('type = ?');
+        params.push(type);
+      }
     }
 
     const where = `WHERE ${conditions.join(' AND ')}`;

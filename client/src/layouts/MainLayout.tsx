@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Outlet, useNavigate, useLocation, Link } from 'react-router-dom';
 import { Layout, Menu, Avatar, Badge, Dropdown, Button, Tooltip, Space } from 'antd';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   HomeOutlined,
   CalendarOutlined,
@@ -25,15 +26,16 @@ export default function MainLayout() {
   const navigate = useNavigate();
   const location = useLocation();
   const { user, logout, isLoggedIn } = useAuthStore();
-  const [unread, setUnread] = useState(0);
+  const qc = useQueryClient();
 
-  useEffect(() => {
-    if (isLoggedIn()) {
-      get<{ unread_count: number }>('/notifications', { unread_only: 1 })
-        .then((r) => setUnread(r.data?.unread_count || 0))
-        .catch(() => {});
-    }
-  }, [location.pathname]);
+  const { data } = useQuery({
+    queryKey: ['notifications', 'all'],
+    queryFn: () => get<{ unread_count: number }>('/notifications'),
+    enabled: isLoggedIn(),
+    refetchOnWindowFocus: false,
+  });
+
+  const unread = data?.data?.unread_count || 0;
 
   const menuItems = [
     { key: '/', icon: <HomeOutlined />, label: <Link to="/">首页</Link> },

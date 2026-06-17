@@ -168,4 +168,85 @@ router.get('/organizer/stats', authMiddleware, requireRole('organizer', 'admin')
   }
 });
 
+router.get('/events/:id/chart-data', authMiddleware, (req: AuthRequest, res) => {
+  try {
+    const event = db.prepare('SELECT * FROM events WHERE id = ?').get(req.params.id) as Event | undefined;
+    if (!event) return notFound(res, '活动不存在');
+    if (event.organizer_id !== req.user!.userId && req.user!.role !== 'admin') {
+      return fail(res, '您没有权限查看统计', 403, 403);
+    }
+
+    const regs = db.prepare(`
+      SELECT status, check_in_status, rating, registered_at, check_in_time, feedback_submitted_at
+      FROM registrations WHERE event_id = ?
+    `).all(req.params.id) as any[];
+
+    const registrationTrend: Record<string, number> = {};
+    const checkinTrend: Record<string, number> = {};
+    const ratingDist = [0, 0, 0, 0, 0];
+
+    let totalApproved = 0, totalPending = 0, totalRejected = 0;
+    let totalCheckedIn = 0, totalLate = 0, totalAbsent = 0;
+
+    regs.forEach((r) => {
+      if (r.status === 'approved') totalApproved++;
+      else if (r.status === 'pending') totalPending++;
+      else if (r.status === 'rejected') totalRejected++;
+
+      if (r.check_in_status === 'checked_in') totalCheckedIn++;
+      else if (r.check_in_status === 'late') { totalLate++; totalCheckedIn++; }
+      else if (r.check_in_status === 'absent') totalAbsent++;
+
+      if (r.registered_at) {
+        const day = dayjs(r.registered_at).format('MM-DD');
+        registrationTrend[day] = (registrationTrend[day] || 0) + 1;
+      }
+      if (r.check_in_time) {
+        const hour = dayjs(r.check_in_time).format('HH:mm');
+        checkinTrend[hour] = (checkinTrend[hour] || 0) + 1;
+      }
+      if (typeof r.rating === 'number' && r.rating >= 1 && r.rating <= 5) {
+        ratingDist[r.rating - 1]++;
+      }
+    });
+
+    const reviewDays = Object.keys(registrationTrend).sort();
+    const checkinHours = Object.keys(checkinTrend).sort();
+
+    let regCumulative = 0;
+    const regTrendData = reviewDays.map((day) => {
+      regCumulative += registrationTrend[day];
+      return { day, count: registrationTrend[day], cumulative: regCumulative };
+    });
+
+    const approvalRate = (totalApproved + totalRejected) > 0 ? totalApproved / (totalApproved + totalRejected) : 0;
+    const attendanceRate = (totalCheckedIn + totalAbsent) > 0 ? totalCheckedIn / (totalCheckedIn + totalAbsent) : 0;
+
+    return success(res, {
+      registration_trend: regTrendData,
+      checkin_trend: checkinHours.map((hour) => ({ hour, count: checkinTrend[hour] })),
+      rating_distribution: ratingDist.map((count, i) => ({ rating: i + 1, count })),
+      approval_pie: [
+        { name: '已通过', value: totalApproved },
+        { name: '待审核', value: totalPending },
+        { name: '已拒绝', value: totalRejected },
+      ],
+      checkin_pie: [
+        { name: '准时到场', value: totalCheckedIn - totalLate },
+        { name: '迟到', value: totalLate },
+        { name: '缺席', value: totalAbsent },
+      ],
+      metrics: {
+        total_registrations: regs.length,
+        total_approved: totalApproved,
+        approval_rate: approvalRate,
+        total_checked_in: totalCheckedIn,
+        attendance_rate: attendanceRate,
+      }
+    });
+  } catch (e) {
+    return serverError(res, e);
+  }
+});
+
 export default router;
